@@ -1,12 +1,13 @@
 //! Subtitle files to and from [`SubtitleTrack`].
 
-pub mod ass;
+pub(crate) mod ass;
 mod encoding;
 mod markup;
 mod srt;
 
 use sublign_domain::subtitle::{InvalidTrack, Language, SubtitleFormat, SubtitleTrack};
 
+pub(crate) use srt::clean_text as clean_srt_text;
 pub use srt::write as write_srt;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

@@ -71,12 +71,17 @@ pub fn write(track: &SubtitleTrack) -> String {
 }
 
 fn cue(span: TimeSpan, lines: &[&str]) -> Option<Cue> {
-    let lines: Vec<String> = lines
-        .iter()
+    Cue::new(span, clean_text(&lines.join("\n"))).ok()
+}
+
+/// The text of a cue without blank lines, and with only basic markup.
+pub fn clean_text(text: &str) -> String {
+    let lines: Vec<String> = text
+        .lines()
         .map(|line| keep_basic_tags(&drop_ass_codes(line)).trim().to_owned())
         .filter(|line| !line.is_empty())
         .collect();
-    Cue::new(span, lines.join("\n")).ok()
+    lines.join("\n")
 }
 
 fn parse_timing(line: &str) -> Option<TimeSpan> {
