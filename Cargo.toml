@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/domain"]
+members = ["crates/domain", "crates/application", "crates/infrastructure", "crates/server"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,9 +12,38 @@ publish = false
 
 [workspace.dependencies]
 sublign-domain = { path = "crates/domain" }
+sublign-application = { path = "crates/application" }
+sublign-infrastructure = { path = "crates/infrastructure" }
 
+async-trait = "0.1.92"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+base64 = "0.23.1"
+chardetng = "1.0.0"
+encoding_rs = "0.8.44"
+flate2 = "1.1.11"
+futures = { version = "0.3.34", default-features = false, features = ["std", "async-await"] }
+getrandom = "0.4"
+hmac = "0.13.0"
+http-body-util = "0.1.5"
+moka = { version = "0.12.16", features = ["future"] }
 proptest = "1.12.0"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "json", "query"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+secrecy = "0.10.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+subtle = "2.6.1"
+tempfile = "3.27.0"
 thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["cors"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+url = "2.5.9"
+wiremock = "0.6.5"
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -33,6 +62,8 @@ print_stdout = "warn"
 missing_errors_doc = "allow"
 module_name_repetitions = "allow"
 must_use_candidate = "allow"
+# `assert!(x.is_empty())` reads better than comparing with a typed empty array.
+assert_is_empty = "allow"
 
 [profile.release]
 lto = "thin"
