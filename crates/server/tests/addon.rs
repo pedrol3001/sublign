@@ -75,6 +75,7 @@ impl Respond for Model {
     }
 }
 
+/// Has to live as long as the test: the mocked sites stop when it is dropped.
 struct World {
     sites: MockServer,
     directory: tempfile::TempDir,
@@ -264,7 +265,8 @@ fn episode() -> String {
 
 #[tokio::test]
 async fn the_manifest_is_what_stremio_expects() {
-    let app = World::new().await.addon(None);
+    let world = World::new().await;
+    let app = world.addon(None);
     let (status, headers, body) = fetch(&app, "/manifest.json").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers["access-control-allow-origin"], "*");
@@ -283,7 +285,8 @@ async fn the_manifest_is_what_stremio_expects() {
 
 #[tokio::test]
 async fn a_late_subtitle_is_put_in_time_with_the_video() {
-    let app = World::with_everything().await.addon(None);
+    let world = World::with_everything().await;
+    let app = world.addon(None);
     let offers = list(&app, &episode()).await;
     let labels: Vec<_> = offers
         .iter()
@@ -325,7 +328,8 @@ async fn a_late_subtitle_is_put_in_time_with_the_video() {
 
 #[tokio::test]
 async fn the_text_in_the_video_is_translated() {
-    let app = World::with_everything().await.addon(None);
+    let world = World::with_everything().await;
+    let app = world.addon(None);
     let offers = list(&app, &episode()).await;
     let (status, _, srt) = fetch(&app, &offers[2].2).await;
     assert_eq!(status, StatusCode::OK, "{srt}");
@@ -356,7 +360,8 @@ async fn sites_that_are_down_give_an_empty_list() {
 
 #[tokio::test]
 async fn anime_ids_without_a_mapping_get_no_guesses() {
-    let app = World::with_everything().await.addon(None);
+    let world = World::with_everything().await;
+    let app = world.addon(None);
     assert!(
         list(&app, "/subtitles/anime/kitsu%3A1%3A2.json")
             .await
@@ -366,7 +371,8 @@ async fn anime_ids_without_a_mapping_get_no_guesses() {
 
 #[tokio::test]
 async fn strange_addresses_are_not_found() {
-    let app = World::new().await.addon(None);
+    let world = World::new().await;
+    let app = world.addon(None);
     for address in [
         "/",
         "/subtitles/movie/nonsense.json",
@@ -384,7 +390,8 @@ async fn strange_addresses_are_not_found() {
 
 #[tokio::test]
 async fn the_access_token_guards_everything_but_signed_links() {
-    let app = World::with_everything().await.addon(Some(TOKEN));
+    let world = World::with_everything().await;
+    let app = world.addon(Some(TOKEN));
     for address in [
         "/manifest.json".to_owned(),
         "/wrong/manifest.json".to_owned(),
