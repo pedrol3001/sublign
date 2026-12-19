@@ -10,3 +10,27 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[dependencies]
+async-trait.workspace = true
+chardetng.workspace = true
+encoding_rs.workspace = true
+flate2.workspace = true
+futures.workspace = true
+moka.workspace = true
+reqwest.workspace = true
+rusqlite.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sublign-application.workspace = true
+sublign-domain.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+wiremock.workspace = true
