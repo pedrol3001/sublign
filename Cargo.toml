@@ -16,7 +16,7 @@ sublign-application = { path = "crates/application" }
 sublign-infrastructure = { path = "crates/infrastructure" }
 
 async-trait = "0.1.92"
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "original-uri", "tokio"] }
 base64 = "0.23.1"
 chardetng = "1.0.0"
 encoding_rs = "0.8.44"
