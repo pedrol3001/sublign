@@ -20,12 +20,15 @@ pub enum SourceError {
     Unavailable(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SearchQuery {
     pub title: ImdbId,
     pub episode: Option<Episode>,
     pub languages: Vec<Language>,
     pub hash: Option<MovieHash>,
+    /// The release being played. One upload often names several releases, and
+    /// this tells the source which of them to report.
+    pub release: Option<ReleaseName>,
 }
 
 /// Everything needed to download a subtitle later, without searching again.

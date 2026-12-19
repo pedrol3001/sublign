@@ -164,6 +164,7 @@ impl ListSubtitles {
             episode,
             languages: self.languages.clone(),
             hash: video.hash().cloned(),
+            release: video.release().cloned(),
         };
         let searches = self
             .sources
