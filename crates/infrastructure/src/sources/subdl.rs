@@ -15,7 +15,7 @@ use crate::http::{AllowedHosts, HttpClient, read_body};
 const API: &str = "https://api.subdl.com/api/v1";
 const DOWNLOADS: &str = "https://dl.subdl.com";
 
-/// The API of subdl.com. Downloads need no key and come from another host.
+/// The API of subdl.com. Downloads come from another host.
 pub struct SubDl {
     client: HttpClient,
     key: SecretString,
@@ -183,7 +183,8 @@ impl SubtitleSource for SubDl {
             return Err(SourceError::NotFound);
         }
         let url = format!("{}/subtitle/{}", self.downloads, candidate.id);
-        let response = send(self.client.get(&url)?).await?;
+        let request = self.client.get(&url)?;
+        let response = send(request.header("x-api-key", self.key.expose_secret())).await?;
         let bytes = read_body(response, MAX_DOWNLOAD).await?;
         archive::read_subtitle(bytes, candidate.language, candidate.episode)
     }
@@ -195,7 +196,7 @@ mod tests {
     use sublign_domain::video::Episode;
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
-        matchers::{path, query_param},
+        matchers::{header, path, query_param},
     };
 
     use super::{
@@ -303,6 +304,7 @@ mod tests {
             ("Show.S01E02.srt", SRT.as_bytes()),
         ]);
         Mock::given(path("/subtitle/1-2.zip"))
+            .and(header("x-api-key", "KEY"))
             .respond_with(ResponseTemplate::new(200).set_body_bytes(pack))
             .mount(&server)
             .await;
