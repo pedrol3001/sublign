@@ -1,0 +1,28 @@
+name: Something does not work
+description: Wrong timing, missing subtitles, errors
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Remove keys, access tokens, addresses of your server and links to files before you post.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit you are running
+    validations:
+      required: true
+  - type: input
+    id: player
+    attributes:
+      label: Player, and AIOStreams if you use it
+  - type: textarea
+    id: log
+    attributes:
+      label: Log, with LOG_LEVEL=debug
+      render: text

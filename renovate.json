@@ -1,0 +1,18 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "docker:pinDigests"],
+  "lockFileMaintenance": { "enabled": true },
+  "packageRules": [
+    {
+      "description": "One pull request for small updates of crates",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "crates"
+    },
+    {
+      "description": "The toolchain file and the build image have to agree",
+      "matchPackageNames": ["rust"],
+      "groupName": "rust"
+    }
+  ]
+}

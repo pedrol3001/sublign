@@ -1,6 +1,7 @@
 use std::fmt;
 
 use async_trait::async_trait;
+use futures::future::try_join_all;
 use reqwest::{RequestBuilder, StatusCode, header::ACCEPT};
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
@@ -50,7 +51,6 @@ struct Item {
 #[derive(Debug, Deserialize)]
 #[expect(clippy::struct_excessive_bools, reason = "the shape of the answer")]
 struct Attributes {
-    language: Option<String>,
     release: Option<String>,
     #[serde(default)]
     download_count: u64,
@@ -163,24 +163,56 @@ impl OpenSubtitles {
         }
     }
 
+    /// One language at a time. An answer has one page of results, which a
+    /// common language would fill up alone.
+    async fn search_language(
+        &self,
+        query: &SearchQuery,
+        language: Language,
+    ) -> Result<Vec<SubtitleCandidate>, SourceError> {
+        let request = self
+            .client
+            .get(&self.url("/subtitles"))?
+            .query(&search_parameters(query, language));
+        let answer: SearchAnswer = json(send(self.with_key(request)).await?).await?;
+        let candidates = answer.data.into_iter().filter_map(|item| {
+            let found = item.attributes;
+            // Subtitles in several files are for films split over several discs.
+            let [file] = found.files.as_slice() else {
+                return None;
+            };
+            let names = [found.release.as_deref(), file.file_name.as_deref()];
+            Some(SubtitleCandidate {
+                reference: CandidateRef {
+                    source: self.name().to_owned(),
+                    id: file.file_id.to_string(),
+                    language,
+                    episode: query.episode,
+                },
+                release: closest_release(names.into_iter().flatten(), query)?,
+                hash_match: found.moviehash_match,
+                hearing_impaired: found.hearing_impaired,
+                forced: found.foreign_parts_only,
+                machine_translated: found.ai_translated || found.machine_translated,
+                downloads: found.download_count,
+            })
+        });
+        Ok(candidates.collect())
+    }
+
     fn url(&self, path: &str) -> String {
         format!("{}{path}", self.api)
     }
 }
 
 /// The API redirects requests whose parameters are not sorted and in lower case.
-fn search_parameters(query: &SearchQuery) -> Vec<(&'static str, String)> {
-    let mut languages: Vec<String> = query
-        .languages
-        .iter()
-        .flat_map(|language| match language.tag() {
-            "zh" => vec!["zh-cn".to_owned(), "zh-tw".to_owned()],
-            tag => vec![tag.to_lowercase()],
-        })
-        .collect();
-    languages.sort_unstable();
+fn search_parameters(query: &SearchQuery, language: Language) -> Vec<(&'static str, String)> {
+    let language = match language.tag() {
+        "zh" => "zh-cn,zh-tw".to_owned(),
+        tag => tag.to_lowercase(),
+    };
     let title = query.title.number().to_string();
-    let mut parameters = vec![("languages", languages.join(","))];
+    let mut parameters = vec![("languages", language)];
     if let Some(episode) = query.episode {
         parameters.push(("episode_number", episode.number().to_string()));
         parameters.push(("parent_imdb_id", title));
@@ -202,35 +234,11 @@ impl SubtitleSource for OpenSubtitles {
     }
 
     async fn search(&self, query: &SearchQuery) -> Result<Vec<SubtitleCandidate>, SourceError> {
-        let request = self
-            .client
-            .get(&self.url("/subtitles"))?
-            .query(&search_parameters(query));
-        let answer: SearchAnswer = json(send(self.with_key(request)).await?).await?;
-        let candidates = answer.data.into_iter().filter_map(|item| {
-            let found = item.attributes;
-            // Subtitles in several files are for films split over several discs.
-            let [file] = found.files.as_slice() else {
-                return None;
-            };
-            let language: Language = found.language.as_deref()?.parse().ok()?;
-            let names = [found.release.as_deref(), file.file_name.as_deref()];
-            Some(SubtitleCandidate {
-                reference: CandidateRef {
-                    source: self.name().to_owned(),
-                    id: file.file_id.to_string(),
-                    language,
-                    episode: query.episode,
-                },
-                release: closest_release(names.into_iter().flatten(), query)?,
-                hash_match: found.moviehash_match,
-                hearing_impaired: found.hearing_impaired,
-                forced: found.foreign_parts_only,
-                machine_translated: found.ai_translated || found.machine_translated,
-                downloads: found.download_count,
-            })
-        });
-        Ok(candidates.collect())
+        let mut searches = Vec::with_capacity(query.languages.len());
+        for language in &query.languages {
+            searches.push(self.search_language(query, *language));
+        }
+        Ok(try_join_all(searches).await?.concat())
     }
 
     async fn fetch(&self, candidate: &CandidateRef) -> Result<SubtitleTrack, SourceError> {
@@ -278,7 +286,7 @@ mod tests {
 
     fn found(extra: &Value) -> Value {
         let mut attributes = json!({
-            "language": "pt-BR", "release": "Show.S01E02.1080p.WEB.H264-CAKES",
+            "release": "Show.S01E02.1080p.WEB.H264-CAKES",
             "download_count": 12, "files": [{"file_id": 99, "file_name": "a.srt"}],
         });
         attributes
@@ -293,7 +301,6 @@ mod tests {
         let server = MockServer::start().await;
         let data = [
             found(&json!({"moviehash_match": true})),
-            found(&json!({"language": "xx"})),
             found(&json!({"files": []})),
             found(&json!({"ai_translated": true, "release": null, "hearing_impaired": true})),
         ];
@@ -303,9 +310,14 @@ mod tests {
             .and(query_param("parent_imdb_id", "903747"))
             .and(query_param("season_number", "1"))
             .and(query_param("episode_number", "2"))
-            .and(query_param("languages", "en,pt-br"))
+            .and(query_param("languages", "pt-br"))
             .and(query_param("moviehash", "8e245d9679d31e12"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": data})))
+            .mount(&server)
+            .await;
+        Mock::given(query_param("languages", "en"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": []})))
+            .expect(1)
             .mount(&server)
             .await;
         let candidates = source(&server, false)
@@ -314,7 +326,13 @@ mod tests {
             .unwrap();
         assert_eq!(candidates.len(), 2);
         assert!(candidates[0].hash_match && candidates[0].downloads == 12);
-        assert_eq!(candidates[0].reference.id, "99");
+        assert_eq!(
+            candidates[0].reference,
+            CandidateRef {
+                episode: Some(sublign_domain::video::Episode::new(1, 2)),
+                ..reference("99")
+            }
+        );
         assert!(candidates[1].machine_translated && candidates[1].hearing_impaired);
         assert_eq!(candidates[1].release.as_str(), "a.srt");
     }
@@ -326,7 +344,7 @@ mod tests {
             .and(query_param("imdb_id", "1375666"))
             .and(query_param_is_missing("season_number"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": []})))
-            .expect(1)
+            .expect(2)
             .mount(&server)
             .await;
         assert!(

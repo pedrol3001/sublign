@@ -32,8 +32,11 @@ impl RateLimiter {
     pub async fn acquire(&self) {
         // Kept locked while waiting, which puts the others in a fair queue.
         let mut state = self.state.lock().await;
-        if let Some(until) = state.blocked_until.take() {
+        // Nothing is forgotten before the wait is over, because the caller can
+        // give up while waiting.
+        if let Some(until) = state.blocked_until {
             sleep_until(until).await;
+            state.blocked_until = None;
         }
         while state
             .sent
@@ -43,9 +46,10 @@ impl RateLimiter {
             state.sent.pop_front();
         }
         if state.sent.len() >= self.per_minute
-            && let Some(oldest) = state.sent.pop_front()
+            && let Some(oldest) = state.sent.front().copied()
         {
             sleep_until(oldest + WINDOW).await;
+            state.sent.pop_front();
         }
         state.sent.push_back(Instant::now());
     }
@@ -70,6 +74,17 @@ mod tests {
         assert_eq!(started.elapsed(), Duration::ZERO);
         limiter.acquire().await;
         assert!(started.elapsed() >= WINDOW);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_caller_that_gives_up_does_not_lift_the_block() {
+        let limiter = RateLimiter::new(100);
+        limiter.block_for(Duration::from_secs(7)).await;
+        let started = Instant::now();
+        let impatient = tokio::time::timeout(Duration::from_secs(1), limiter.acquire()).await;
+        assert!(impatient.is_err());
+        limiter.acquire().await;
+        assert!(started.elapsed() >= Duration::from_secs(7));
     }
 
     #[tokio::test(start_paused = true)]
