@@ -435,14 +435,16 @@ fn spans_with_durations_for_each(
     events: impl Iterator<Item = (u64, Option<u64>)>,
 ) -> impl Iterator<Item = Option<TimeSpan>> {
     let events: Vec<(u64, Option<u64>)> = events.collect();
-    let next_starts: Vec<Option<u64>> = (0..events.len())
-        .map(|index| {
-            events[index..]
-                .iter()
-                .map(|e| e.0)
-                .find(|start| *start > events[index].0)
-        })
-        .collect();
+    // From the back, because a hostile index can hold a million equal times.
+    let mut next_starts = vec![None; events.len()];
+    for index in (1..events.len()).rev() {
+        let (start, next) = (events[index - 1].0, events[index].0);
+        next_starts[index - 1] = if next > start {
+            Some(next)
+        } else {
+            next_starts[index]
+        };
+    }
     events
         .into_iter()
         .zip(next_starts)
